@@ -7,7 +7,7 @@
 #include <vector>
 #include <png.h>
 
-static bool readPNG(const std::string& path, int& w, int& h, std::vector<uint8_t>& out) {
+bool readPNGFile(const std::string& path, int& w, int& h, std::vector<uint8_t>& out) {
     png_image image{};
     image.version = PNG_IMAGE_VERSION;
     if (!png_image_begin_read_from_file(&image, path.c_str())) {
@@ -54,7 +54,7 @@ static GLuint loadTiling(const std::string& path) {
     }
     int w, h;
     std::vector<uint8_t> px;
-    if (!readPNG(path, w, h, px)) return whiteTexture();
+    if (!readPNGFile(path, w, h, px)) return whiteTexture();
     return makeTexture(w, h, px.data(), true, true);
 }
 
@@ -121,7 +121,7 @@ bool TextureSet::load(const std::string& dir) {
     for (size_t i = 0; i < files.size(); i++) {
         int w, h;
         std::vector<uint8_t> px;
-        if (!readPNG(files[i].string(), w, h, px)) continue; // leaves a blank tile
+        if (!readPNGFile(files[i].string(), w, h, px)) continue; // leaves a blank tile
         std::vector<uint8_t> tile((size_t)TILE * TILE * 4);
         scaleIntoTile(px, w, h, tile, TILE);
         int gx = (int)(i % atlasCols), gy = (int)(i / atlasCols);

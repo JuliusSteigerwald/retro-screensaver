@@ -61,6 +61,36 @@ silently falls back to plain untextured color — so all three must exist.
 **Format for all files:** PNG, 8-bit per channel, RGB or RGBA both accepted
 (the loader converts everything to RGBA). Keep each file under ~1 MB.
 
+### 2.3 Help-overlay font atlas — fixed filename, fixed format
+
+| File | Format |
+|------|--------|
+| `assets/font/terminal.png` | 256×192 PNG, white glyphs on opaque black |
+
+The on-screen help overlay (green terminal style) samples this atlas. If you
+restyle the font, you must keep the exact layout or the text will render as
+garbage:
+
+- Grid of **8 columns × 6 rows** of **32×32 px cells** (256×192 total).
+- Cell (col, row) holds the character at index `row*8 + col` of this exact
+  charset string (must match `kCharset` in `src/text.cpp`):
+
+  ```
+   ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.:/()!?
+  ```
+
+  (index 0 is the space character, so cell (0,0) stays blank)
+- Each glyph is a **5×7 pixel font drawn at 4× scale** (20×28 px), placed at
+  offset **(4, 0)** within its 32×32 cell — i.e. the cell represents an 8×8
+  font-pixel cell with the glyph in the top-left 5×7 font pixels plus one
+  column of left padding.
+- Glyphs **white (255,255,255)** on **opaque black (0,0,0)**; the shader uses
+  the red channel as an intensity mask and tints it phosphor green
+  (`RGB(89,255,128)`-ish). Anti-aliased gray edge pixels are fine and give
+  softer glyphs.
+- Regenerate the reference atlas with `python3 tools/generate_assets.py`
+  (writes `assets/font/terminal.png`) if you want a starting point to modify.
+
 ---
 
 ## 3. Hard technical requirements (violating these breaks rendering)

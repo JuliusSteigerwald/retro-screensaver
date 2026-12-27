@@ -16,6 +16,9 @@ textured walls with distance fog. Plus the fun additions:
   territory, pink marker + cone show position and heading
 - **CRT shader mode** — scanlines, chromatic aberration, curvature, vignette,
   flicker
+- **Green terminal help overlay** — press H to toggle an on-screen help panel
+  in old-terminal phosphor-green monospace; it is rendered into the scene
+  framebuffer, so the CRT shader affects it too
 - **Maze variety pack** — recursive backtracker, Prim's, Kruskal's, binary tree
 - **Chaotic camera** — clips through walls, barrel rolls, speed wobble
   (off by default; press X for the original's disorienting flight)
@@ -64,13 +67,15 @@ used for testing.)
 | X     | toggle chaotic camera (off by default) |
 | SPACE | pause/resume flight |
 | F     | toggle fullscreen |
-| H     | print controls |
+| H     | toggle on-screen help (green terminal overlay) |
 
 ## Textures & posters
 
 ```
 assets/textures/{wall,floor,ceiling}.png   tiling grayscale modulation maps
 assets/pictures/*.png                      wall posters (any size; square best)
+assets/font/terminal.png                   help-overlay font atlas (see
+                                           texture-requirements.md §2.3)
 tools/generate_assets.py                   regenerates the starter set (pure
                                            stdlib Python, no PIL needed)
 ```
@@ -87,10 +92,11 @@ both faces of a wall, aspect-preserved, at ~7% of wall segments by default.
 ./screensaver --shot /tmp/vapor.bmp --theme 1 --vapor --frames 300
 ./screensaver --shot /tmp/seq.bmp --frames 480 --seq 40   # every 40th frame
 ./screensaver --shot /tmp/pics.bmp --pics 1               # poster on every wall
+./screensaver --shot /tmp/help.bmp --show-help            # help overlay visible
 ```
 
 Options: `--theme N`, `--algo N`, `--pics 0..1` (poster chance), `--vapor`,
-`--no-crt`, `--no-minimap`, `--no-chaos`, `--seq N`.
+`--no-crt`, `--no-minimap`, `--no-chaos`, `--seq N`, `--show-help`.
 
 ## Code layout
 
@@ -102,6 +108,7 @@ src/camera.*     corridor flight, chaotic mode
 src/renderer.*   world shaders, meshes, fog, themes, posters, vaporwave grade
 src/texture.*    PNG loading (libpng) + runtime picture atlas
 src/minimap.*    self-drawing overlay
+src/text.*       green terminal help overlay (font atlas quads)
 src/postfx.*     FBO + CRT fullscreen pass
 src/math.hpp     minimal vec/mat helpers
 src/gl.hpp       core GL prototypes via GLVND (no loader library)

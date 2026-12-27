@@ -1,6 +1,10 @@
 #pragma once
 #include "gl.hpp"
 #include <string>
+#include <vector>
+
+// Decodes a PNG file to RGBA8 pixels (top row first). Returns false on error.
+bool readPNGFile(const std::string& path, int& w, int& h, std::vector<uint8_t>& out);
 
 // Loads PNG textures from the assets directory:
 //   assets/textures/{wall,floor,ceiling}.png - tiling grayscale modulation

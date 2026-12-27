@@ -4,6 +4,7 @@
 #include "minimap.hpp"
 #include "postfx.hpp"
 #include "renderer.hpp"
+#include "text.hpp"
 #include "texture.hpp"
 #include <random>
 #include <string>
@@ -39,6 +40,7 @@ private:
     Renderer renderer_;
     Minimap minimap_;
     PostFX postfx_;
+    TextRenderer text_;
     TextureSet textures_;
     std::mt19937 rng_;
     std::vector<uint8_t> explored_;
@@ -50,6 +52,7 @@ private:
     bool minimapOn_ = true;
     bool chaos_ = false;
     bool paused_ = false;
+    bool helpVisible_ = false;
     float pictureChance_ = 0.07f;
 
     float time_ = 0.0f;

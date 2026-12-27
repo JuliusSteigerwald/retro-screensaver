@@ -25,7 +25,9 @@ def new_canvas(color=(0, 0, 0, 255)):
     return [[list(color) for _ in range(W)] for _ in range(H)]
 
 
-def write_png(path, canvas):
+def write_png(path, canvas, w=None, h=None):
+    w = w or W
+    h = h or H
     raw = bytearray()
     for row in canvas:
         raw.append(0)  # filter type 0
@@ -36,7 +38,7 @@ def write_png(path, canvas):
         return (struct.pack('>I', len(data)) + tag + data +
                 struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff))
 
-    ihdr = struct.pack('>IIBBBBB', W, H, 8, 6, 0, 0, 0)  # 8-bit RGBA
+    ihdr = struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)  # 8-bit RGBA
     png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) +
            chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b''))
     with open(path, 'wb') as f:
@@ -125,6 +127,61 @@ FONT = {
     '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
     ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
 }
+
+# Glyphs added for the terminal font atlas (help overlay).
+FONT.update({
+    'B': ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
+    'G': ['.###.', '#...#', '#....', '#.###', '#...#', '#...#', '.###.'],
+    'H': ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+    'I': ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '#####'],
+    'J': ['..###', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'],
+    'P': ['####.', '#...#', '#...#', '####.', '#....', '#....', '#....'],
+    'Q': ['.###.', '#...#', '#...#', '#...#', '#.#.#', '#..#.', '.##.#'],
+    'V': ['#...#', '#...#', '#...#', '#...#', '#...#', '.#.#.', '..#..'],
+    'W': ['#...#', '#...#', '#...#', '#.#.#', '#.#.#', '##.##', '#...#'],
+    '1': ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+    '2': ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+    '3': ['#####', '...#.', '..#..', '...#.', '....#', '#...#', '.###.'],
+    '4': ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+    '6': ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
+    '7': ['#####', '....#', '...#.', '..#..', '..#..', '..#..', '..#..'],
+    '8': ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+    '-': ['.....', '.....', '.....', '.###.', '.....', '.....', '.....'],
+    ':': ['.....', '.##..', '.##..', '.....', '.##..', '.##..', '.....'],
+    '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....'],
+    '(': ['...#.', '..#..', '.#...', '.#...', '.#...', '..#..', '...#.'],
+    ')': ['.#...', '..#..', '...#.', '...#.', '...#.', '..#..', '.#...'],
+    '?': ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'],
+})
+
+# Font atlas layout. MUST match kCharset in src/text.cpp.
+# White 5x7 glyphs on black; the shader uses the red channel as a mask and
+# tints it phosphor green. Each cell is 32x32 px = an 8x8 font-pixel cell
+# drawn at 4x, glyph at offset (4, 0) within the cell.
+CHARSET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.:/()!?"
+FONT_CELL = 32
+FONT_COLS = 8
+
+
+def gen_font_atlas():
+    rows = (len(CHARSET) + FONT_COLS - 1) // FONT_COLS
+    w = FONT_COLS * FONT_CELL
+    h = rows * FONT_CELL
+    c = [[[0, 0, 0, 255] for _ in range(w)] for _ in range(h)]
+    for i, ch in enumerate(CHARSET):
+        glyph = FONT.get(ch)
+        if not glyph:
+            print('WARNING: no glyph for', repr(ch))
+            continue
+        gx = (i % FONT_COLS) * FONT_CELL
+        gy = (i // FONT_COLS) * FONT_CELL
+        for ry, row in enumerate(glyph):
+            for rx, bit in enumerate(row):
+                if bit == '#':
+                    fill_rect(c, gx + 4 + rx * 4, gy + ry * 4,
+                              gx + 4 + (rx + 1) * 4, gy + (ry + 1) * 4,
+                              (255, 255, 255, 255))
+    return c, w, h
 
 
 def text_width(text, scale, spacing=1):
@@ -335,8 +392,10 @@ def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     tex_dir = os.path.join(root, 'assets', 'textures')
     pic_dir = os.path.join(root, 'assets', 'pictures')
+    font_dir = os.path.join(root, 'assets', 'font')
     os.makedirs(tex_dir, exist_ok=True)
     os.makedirs(pic_dir, exist_ok=True)
+    os.makedirs(font_dir, exist_ok=True)
 
     write_png(os.path.join(tex_dir, 'wall.png'), tex_wall())
     write_png(os.path.join(tex_dir, 'floor.png'), tex_floor())
@@ -355,6 +414,9 @@ def main():
     }
     for name, fn in pics.items():
         write_png(os.path.join(pic_dir, name + '.png'), fn())
+
+    atlas, aw, ah = gen_font_atlas()
+    write_png(os.path.join(font_dir, 'terminal.png'), atlas, aw, ah)
 
 
 if __name__ == '__main__':

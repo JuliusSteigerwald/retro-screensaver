@@ -2,6 +2,24 @@
 #include <cstdio>
 #include <cstring>
 
+static const std::vector<std::string>& helpLines() {
+    static const std::vector<std::string> lines = {
+        "3D MAZE // HELP",
+        "ESC   QUIT",
+        "N     NEW MAZE",
+        "A     CYCLE ALGORITHM",
+        "T     CYCLE THEME",
+        "V     VAPORWAVE LIGHTING",
+        "C     CRT SHADER",
+        "M     MINIMAP",
+        "X     CHAOTIC CAMERA",
+        "SPACE PAUSE / RESUME",
+        "F     FULLSCREEN",
+        "H     CLOSE THIS HELP",
+    };
+    return lines;
+}
+
 void printControls() {
     printf(
         "Controls:\n"
@@ -15,7 +33,7 @@ void printControls() {
         "  X     toggle chaotic camera\n"
         "  SPACE pause/resume flight\n"
         "  F     toggle fullscreen\n"
-        "  H     print this help\n");
+        "  H     toggle on-screen help\n");
 }
 
 bool App::init(std::string& err) {
@@ -25,6 +43,7 @@ bool App::init(std::string& err) {
     if (!minimap_.init(err)) return false;
     if (!postfx_.init(err)) return false;
     textures_.load("assets"); // tolerates missing files, prints warnings
+    text_.init("assets/font/terminal.png"); // tolerates missing font
     camera_.params.cellSize = cellSize_;
     camera_.params.chaotic = chaos_;
     newMaze();
@@ -35,6 +54,7 @@ void App::shutdown() {
     renderer_.shutdown();
     minimap_.shutdown();
     postfx_.shutdown();
+    text_.shutdown();
     textures_.shutdown();
 }
 
@@ -88,6 +108,11 @@ void App::render() {
     if (minimapOn_)
         minimap_.render(maze_, explored_, eye.x, eye.z, camera_.yaw(), cellSize_,
                         winW_, winH_, th);
+    if (helpVisible_ && text_.available()) {
+        float s = winH_ / 180.0f;
+        if (s < 2.0f) s = 2.0f;
+        text_.draw(helpLines(), 48.0f, 48.0f, s, winW_, winH_);
+    }
     postfx_.end(winW_, winH_, time_, crt_);
 }
 
@@ -126,7 +151,8 @@ void App::onKey(Key k) {
             printf("[pause] %s\n", paused_ ? "on" : "off");
             break;
         case Key::Help:
-            printControls();
+            helpVisible_ = !helpVisible_;
+            printf("[help] %s\n", helpVisible_ ? "on" : "off");
             break;
     }
 }
