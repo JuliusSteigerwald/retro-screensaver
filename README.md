@@ -16,6 +16,15 @@ textured walls with distance fog. Plus the fun additions:
   territory, pink marker + cone show position and heading
 - **CRT shader mode** — scanlines, chromatic aberration, curvature, vignette,
   flicker
+- **CRT power-on boot sequence** — at startup the screen warms up like a real
+  tube: static, a cathode dot, a stretching horizontal line, vertical
+  expansion with overshoot and a white-hot flash, then settle (~1.3 s).
+  Quitting (ESC / window close) plays the reverse **power-off collapse**
+  (~0.6 s) before the window closes.
+- **Persistent config** — settings are saved to `screensaver.cfg` on exit and
+  reloaded on startup (see below), so your theme/toggles survive restarts.
+  `random_theme=1` randomizes theme + algorithm on every launch.
+- **PAUSED overlay** — green-terminal "PAUSED" panel while the flight is paused
 - **Green terminal help overlay** — press H to toggle an on-screen help panel
   in old-terminal phosphor-green monospace; it is rendered into the scene
   framebuffer, so the CRT shader affects it too
@@ -57,17 +66,35 @@ used for testing.)
 
 | Key   | Action |
 |-------|--------|
-| ESC   | quit |
+| ESC   | quit (plays CRT power-off, then closes) |
 | N     | new maze (same algorithm, new seed) |
 | A     | cycle maze algorithm and regenerate |
+| G     | cycle maze size (12 / 16 / 20) |
 | T     | cycle color theme |
 | V     | toggle vaporwave lighting |
 | C     | toggle CRT shader |
 | M     | toggle minimap |
 | X     | toggle chaotic camera (off by default) |
-| SPACE | pause/resume flight |
+| SPACE | pause/resume flight (shows PAUSED overlay) |
 | F     | toggle fullscreen |
+| F12   | save screenshot BMP (timestamped, in cwd) |
 | H     | toggle on-screen help (green terminal overlay) |
+
+## Configuration (screensaver.cfg)
+
+Created on first exit, reloaded on every startup. Key=value lines:
+
+| Key | Meaning | Default |
+|-----|---------|---------|
+| `theme` | color theme index 0-4 (Classic 95, Vaporwave, Matrix, Sunset, Mono) | 0 |
+| `algo` | maze algorithm 0-3 (backtracker, Prim, Kruskal, binary tree) | 0 |
+| `crt` / `minimap` / `chaos` / `vapor` | feature toggles, 0/1 | 1/1/0/0 |
+| `random_theme` | 1 = random theme + algorithm every launch | 0 |
+| `maze_size` | starting maze size: 12, 16 or 20 | 12 |
+
+The file is rewritten on every exit, so edit it while the app is not running.
+This is also how an XScreenSaver hack (phase 2) will be configured, since it
+runs without command-line arguments.
 
 ## Textures & posters
 
@@ -95,8 +122,9 @@ both faces of a wall, aspect-preserved, at ~7% of wall segments by default.
 ./screensaver --shot /tmp/help.bmp --show-help            # help overlay visible
 ```
 
-Options: `--theme N`, `--algo N`, `--pics 0..1` (poster chance), `--vapor`,
-`--no-crt`, `--no-minimap`, `--no-chaos`, `--seq N`, `--show-help`.
+Options: `--theme N`, `--algo N`, `--size N`, `--pics 0..1` (poster chance),
+`--vapor`, `--no-crt`, `--no-minimap`, `--no-chaos`, `--seq N`, `--show-help`,
+`--paused`, `--off-at N` (trigger power-off at frame N in shot mode).
 
 ## Code layout
 

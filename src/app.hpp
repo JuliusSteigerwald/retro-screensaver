@@ -18,7 +18,7 @@ void printControls();
 class App {
 public:
     enum class Key {
-        NewMaze, CycleAlgo, CycleTheme, ToggleVapor, ToggleCRT,
+        NewMaze, CycleAlgo, CycleSize, CycleTheme, ToggleVapor, ToggleCRT,
         ToggleMinimap, ToggleChaos, TogglePause, Help
     };
 
@@ -30,10 +30,19 @@ public:
     void onKey(Key k);
     bool saveScreenshot(const char* path, std::string& err);
     void setPictureChance(float c); // debug/testing knob, regenerates the maze
+    void setMazeSize(int cells);    // debug/testing knob, regenerates the maze
+
+    // CRT power-off: call beginPowerOff() on quit request, keep rendering
+    // until powerOffDone() returns true, then exit.
+    void beginPowerOff();
+    bool powerOffActive() const { return poweringOff_; }
+    bool powerOffDone() const { return poweringOff_ && offTime_ >= 0.60f; }
 
 private:
     void newMaze();
     void markExplored();
+    void loadConfig();
+    void saveConfig() const;
 
     Maze maze_;
     Camera camera_;
@@ -53,7 +62,14 @@ private:
     bool chaos_ = false;
     bool paused_ = false;
     bool helpVisible_ = false;
+    bool randomTheme_ = false;
     float pictureChance_ = 0.07f;
+
+    static const int kSizes[3]; // maze sizes cycled with G
+    int sizeIdx_ = 0;
+
+    bool poweringOff_ = false;
+    float offTime_ = 0.0f;
 
     float time_ = 0.0f;
     int winW_ = 0, winH_ = 0;

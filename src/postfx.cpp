@@ -15,12 +15,107 @@ in vec2 vUV;
 uniform sampler2D uScene;
 uniform vec2 uRes;
 uniform float uTime;
+uniform float uBootT; // seconds since startup; >= BOOT_DUR means boot is done
+uniform float uOffT;  // seconds into power-off; negative when inactive
 uniform int uEnabled;
 out vec4 fragColor;
+
+const float BOOT_DUR = 1.35;
+const float OFF_DUR = 0.60;
+
 void main() {
     vec2 uv = vUV;
     vec3 col;
-    if (uEnabled == 1) {
+    bool booting = uBootT < BOOT_DUR;
+
+    if (uOffT >= 0.0) {
+        // --- CRT power-off: vertical collapse -> horizontal collapse ->
+        // dot fade, white-hot while collapsing. Stays black once done. ---
+        float t = uOffT < OFF_DUR ? uOffT : OFF_DUR;
+        float sx = 1.0, sy = 1.0, bright = 1.0;
+        if (t < 0.30) {
+            float p = t / 0.30;
+            sy = mix(1.0, 0.012, p * p); // ease-in vertical collapse
+            bright = mix(1.0, 3.0, p);
+        } else if (t < 0.45) {
+            float p = (t - 0.30) / 0.15;
+            sx = mix(1.0, 0.06, p * p);
+            sy = 0.012;
+            bright = 3.0;
+        } else {
+            float p = (t - 0.45) / (OFF_DUR - 0.45);
+            sx = mix(0.06, 0.0, p);
+            sy = sx;
+            bright = mix(3.0, 0.0, p);
+        }
+        vec2 cc = uv * 2.0 - 1.0;
+        if (abs(cc.x) > sx || abs(cc.y) > sy || bright <= 0.001) {
+            col = vec3(0.0);
+        } else {
+            vec2 src = vec2(cc.x / max(sx, 1e-4), cc.y / max(sy, 1e-4)) * 0.5 + 0.5;
+            col = texture(uScene, src).rgb * bright;
+            col = mix(col, vec3(1.0), clamp((bright - 1.0) * 0.45, 0.0, 0.85));
+        }
+        if (uEnabled == 1)
+            col *= 0.90 + 0.10 * sin(uv.y * uRes.y * 3.14159265);
+    } else if (booting) {
+        // --- CRT power-on sequence: dot -> horizontal line -> vertical
+        // expansion (with overshoot) -> brightness settle, plus static. ---
+        float t = uBootT;
+        float sx = 1.0, sy = 1.0, bright = 1.0, noiseAmt = 0.0;
+        if (t < 0.10) {
+            // cathode dot warming up
+            float p = t / 0.10;
+            sx = mix(0.015, 0.06, p);
+            sy = sx;
+            bright = mix(0.3, 3.5, p);
+            noiseAmt = 0.6 * (1.0 - p);
+        } else if (t < 0.28) {
+            // horizontal line stretch (ease-out)
+            float p = (t - 0.10) / 0.18;
+            float e = 1.0 - pow(1.0 - p, 3.0);
+            sx = mix(0.06, 1.0, e);
+            sy = 0.012;
+            bright = 3.5;
+            noiseAmt = 0.4 * (1.0 - p);
+        } else if (t < 0.85) {
+            // vertical expansion with ease-out-back overshoot
+            float p = (t - 0.28) / 0.57;
+            float c1 = 1.70158, c3 = c1 + 1.0;
+            float e = 1.0 + c3 * pow(p - 1.0, 3.0) + c1 * pow(p - 1.0, 2.0);
+            sx = 1.0;
+            sy = mix(0.012, 1.0, e);
+            bright = mix(3.5, 1.5, p);
+            noiseAmt = 0.3 * (1.0 - p);
+        } else {
+            // settle: flash decays, tiny vertical jitter
+            float p = (t - 0.85) / (BOOT_DUR - 0.85);
+            sx = 1.0;
+            sy = 1.0 + 0.008 * sin(t * 80.0) * (1.0 - p);
+            bright = mix(1.5, 1.0, p);
+            noiseAmt = 0.12 * (1.0 - p);
+        }
+        vec2 cc = uv * 2.0 - 1.0;
+        if (abs(cc.x) > sx || abs(cc.y) > sy) {
+            col = vec3(0.0);
+        } else {
+            // the raster is compressed into the band: sample the scene
+            // squished into the dot/line, white-hot while bright
+            vec2 src = vec2(cc.x / sx, cc.y / sy) * 0.5 + 0.5;
+            col = texture(uScene, src).rgb * bright;
+            col = mix(col, vec3(1.0), clamp((bright - 1.0) * 0.45, 0.0, 0.85));
+        }
+        // animated blocky static
+        float n = fract(sin(dot(floor(uv * uRes * 0.5) + floor(uTime * 60.0),
+                                vec2(12.9898, 78.233))) * 43758.5453);
+        col += (n - 0.5) * noiseAmt;
+        // screen-space CRT effects only while booting (curvature and
+        // aberration resume once the tube has warmed up)
+        if (uEnabled == 1) {
+            col *= 0.90 + 0.10 * sin(uv.y * uRes.y * 3.14159265);
+            col *= 1.0 - 0.15 * dot(cc, cc);
+        }
+    } else if (uEnabled == 1) {
         // subtle CRT curvature
         vec2 cc = uv * 2.0 - 1.0;
         float d = dot(cc, cc);
@@ -54,6 +149,8 @@ bool PostFX::init(std::string& err) {
     uRes_ = glGetUniformLocation(prog_, "uRes");
     uTime_ = glGetUniformLocation(prog_, "uTime");
     uEnabled_ = glGetUniformLocation(prog_, "uEnabled");
+    uBootT_ = glGetUniformLocation(prog_, "uBootT");
+    uOffT_ = glGetUniformLocation(prog_, "uOffT");
     glGenVertexArrays(1, &vao_); // empty VAO; core profile requires one to be bound
     return true;
 }
@@ -109,7 +206,7 @@ void PostFX::begin(const float fogColor[3]) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void PostFX::end(int winW, int winH, float time, bool crtEnabled) {
+void PostFX::end(int winW, int winH, float time, bool crtEnabled, float offT) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, winW, winH);
     glDisable(GL_DEPTH_TEST);
@@ -119,6 +216,8 @@ void PostFX::end(int winW, int winH, float time, bool crtEnabled) {
     glUniform1i(uScene_, 0);
     glUniform2f(uRes_, (float)w_, (float)h_);
     glUniform1f(uTime_, time);
+    glUniform1f(uBootT_, time); // time since startup drives the boot sequence
+    glUniform1f(uOffT_, offT);
     glUniform1i(uEnabled_, crtEnabled ? 1 : 0);
     glBindVertexArray(vao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);

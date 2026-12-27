@@ -1,6 +1,9 @@
 #include "app.hpp"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+
+const int App::kSizes[3] = {12, 16, 20};
 
 static const std::vector<std::string>& helpLines() {
     static const std::vector<std::string> lines = {
@@ -8,6 +11,7 @@ static const std::vector<std::string>& helpLines() {
         "ESC   QUIT",
         "N     NEW MAZE",
         "A     CYCLE ALGORITHM",
+        "G     MAZE SIZE",
         "T     CYCLE THEME",
         "V     VAPORWAVE LIGHTING",
         "C     CRT SHADER",
@@ -15,6 +19,7 @@ static const std::vector<std::string>& helpLines() {
         "X     CHAOTIC CAMERA",
         "SPACE PAUSE / RESUME",
         "F     FULLSCREEN",
+        "F12   SCREENSHOT",
         "H     CLOSE THIS HELP",
     };
     return lines;
@@ -23,9 +28,10 @@ static const std::vector<std::string>& helpLines() {
 void printControls() {
     printf(
         "Controls:\n"
-        "  ESC   quit\n"
+        "  ESC   quit (CRT power-off)\n"
         "  N     new maze (same algorithm, new seed)\n"
         "  A     cycle maze algorithm and regenerate\n"
+        "  G     cycle maze size (12 / 16 / 20)\n"
         "  T     cycle color theme\n"
         "  V     toggle vaporwave lighting\n"
         "  C     toggle CRT shader\n"
@@ -33,12 +39,67 @@ void printControls() {
         "  X     toggle chaotic camera\n"
         "  SPACE pause/resume flight\n"
         "  F     toggle fullscreen\n"
-        "  H     toggle on-screen help\n");
+        "  F12   save screenshot BMP\n"
+        "  H     toggle on-screen help\n"
+        "Settings persist in screensaver.cfg (see README).\n");
+}
+
+static std::string trim(const std::string& s) {
+    size_t b = s.find_first_not_of(" \t\r\n");
+    if (b == std::string::npos) return "";
+    size_t e = s.find_last_not_of(" \t\r\n");
+    return s.substr(b, e - b + 1);
+}
+
+void App::loadConfig() {
+    FILE* f = fopen("screensaver.cfg", "r");
+    if (!f) return;
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        std::string s(line);
+        size_t eq = s.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = trim(s.substr(0, eq));
+        int v = atoi(trim(s.substr(eq + 1)).c_str());
+        if (key == "theme" && v >= 0 && v < kThemeCount) themeIdx_ = v;
+        else if (key == "algo" && v >= 0 && v < (int)MazeAlgo::Count) algo_ = (MazeAlgo)v;
+        else if (key == "crt") crt_ = v != 0;
+        else if (key == "minimap") minimapOn_ = v != 0;
+        else if (key == "chaos") chaos_ = v != 0;
+        else if (key == "vapor") vapor_ = v != 0;
+        else if (key == "random_theme") randomTheme_ = v != 0;
+        else if (key == "maze_size") {
+            for (int i = 0; i < 3; i++)
+                if (kSizes[i] == v) sizeIdx_ = i;
+        }
+    }
+    fclose(f);
+    mazeW_ = mazeH_ = kSizes[sizeIdx_];
+    printf("[config] loaded screensaver.cfg\n");
+}
+
+void App::saveConfig() const {
+    FILE* f = fopen("screensaver.cfg", "w");
+    if (!f) return;
+    fprintf(f,
+            "theme=%d\nalgo=%d\ncrt=%d\nminimap=%d\nchaos=%d\nvapor=%d\n"
+            "random_theme=%d\nmaze_size=%d\n",
+            themeIdx_, (int)algo_, crt_ ? 1 : 0, minimapOn_ ? 1 : 0,
+            chaos_ ? 1 : 0, vapor_ ? 1 : 0, randomTheme_ ? 1 : 0, mazeW_);
+    fclose(f);
+    printf("[config] saved screensaver.cfg\n");
 }
 
 bool App::init(std::string& err) {
     std::random_device rd;
     rng_.seed(rd());
+    loadConfig();
+    if (randomTheme_) {
+        themeIdx_ = (int)(rng_() % (uint32_t)kThemeCount);
+        algo_ = (MazeAlgo)(rng_() % (uint32_t)MazeAlgo::Count);
+        printf("[config] random launch: theme=%s algo=%s\n",
+               kThemes[themeIdx_].name, mazeAlgoName(algo_));
+    }
     if (!renderer_.init(err)) return false;
     if (!minimap_.init(err)) return false;
     if (!postfx_.init(err)) return false;
@@ -51,6 +112,7 @@ bool App::init(std::string& err) {
 }
 
 void App::shutdown() {
+    saveConfig();
     renderer_.shutdown();
     minimap_.shutdown();
     postfx_.shutdown();
@@ -90,6 +152,10 @@ void App::markExplored() {
 
 void App::update(float dt) {
     time_ += dt;
+    if (poweringOff_) {
+        offTime_ += dt;
+        return; // freeze the flight while the tube collapses
+    }
     if (!paused_) {
         camera_.update(dt, maze_, rng_);
         markExplored();
@@ -108,12 +174,18 @@ void App::render() {
     if (minimapOn_)
         minimap_.render(maze_, explored_, eye.x, eye.z, camera_.yaw(), cellSize_,
                         winW_, winH_, th);
-    if (helpVisible_ && text_.available()) {
+    if (text_.available()) {
         float s = winH_ / 180.0f;
         if (s < 2.0f) s = 2.0f;
-        text_.draw(helpLines(), 48.0f, 48.0f, s, winW_, winH_);
+        if (helpVisible_)
+            text_.draw(helpLines(), 48.0f, 48.0f, s, winW_, winH_);
+        if (paused_ && !helpVisible_ && !poweringOff_) {
+            static const std::vector<std::string> pauseLines = {"PAUSED", "SPACE TO RESUME"};
+            float w = 15 * 8.0f * s; // width of "SPACE TO RESUME"
+            text_.draw(pauseLines, (winW_ - w) * 0.5f, winH_ * 0.42f, s, winW_, winH_);
+        }
     }
-    postfx_.end(winW_, winH_, time_, crt_);
+    postfx_.end(winW_, winH_, time_, crt_, poweringOff_ ? offTime_ : -1.0f);
 }
 
 void App::onKey(Key k) {
@@ -123,6 +195,11 @@ void App::onKey(Key k) {
             break;
         case Key::CycleAlgo:
             algo_ = (MazeAlgo)(((int)algo_ + 1) % (int)MazeAlgo::Count);
+            newMaze();
+            break;
+        case Key::CycleSize:
+            sizeIdx_ = (sizeIdx_ + 1) % 3;
+            mazeW_ = mazeH_ = kSizes[sizeIdx_];
             newMaze();
             break;
         case Key::CycleTheme:
@@ -157,8 +234,22 @@ void App::onKey(Key k) {
     }
 }
 
+void App::beginPowerOff() {
+    if (poweringOff_) return;
+    poweringOff_ = true;
+    offTime_ = 0.0f;
+    printf("[power] off\n");
+}
+
 void App::setPictureChance(float c) {
     pictureChance_ = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
+    newMaze();
+}
+
+void App::setMazeSize(int cells) {
+    for (int i = 0; i < 3; i++)
+        if (kSizes[i] == cells) sizeIdx_ = i;
+    mazeW_ = mazeH_ = kSizes[sizeIdx_];
     newMaze();
 }
 
