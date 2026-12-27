@@ -1,6 +1,10 @@
 #pragma once
 #include <cmath>
 
+struct Vec2 {
+    float x, y;
+};
+
 struct Vec3 {
     float x, y, z;
     Vec3 operator+(const Vec3& o) const { return {x + o.x, y + o.y, z + o.z}; }

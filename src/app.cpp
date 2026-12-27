@@ -24,6 +24,7 @@ bool App::init(std::string& err) {
     if (!renderer_.init(err)) return false;
     if (!minimap_.init(err)) return false;
     if (!postfx_.init(err)) return false;
+    textures_.load("assets"); // tolerates missing files, prints warnings
     camera_.params.cellSize = cellSize_;
     camera_.params.chaotic = chaos_;
     newMaze();
@@ -34,6 +35,7 @@ void App::shutdown() {
     renderer_.shutdown();
     minimap_.shutdown();
     postfx_.shutdown();
+    textures_.shutdown();
 }
 
 bool App::resize(int w, int h, std::string& err) {
@@ -46,7 +48,7 @@ void App::newMaze() {
     uint32_t seed = rng_();
     maze_.generate(mazeW_, mazeH_, algo_, seed);
     explored_.assign((size_t)mazeW_ * mazeH_, 0);
-    renderer_.rebuild(maze_, cellSize_, wallHeight_, rng_);
+    renderer_.rebuild(maze_, cellSize_, wallHeight_, rng_, textures_, pictureChance_);
     camera_.reset(maze_, rng_);
     markExplored();
     printf("[maze] %dx%d, algorithm: %s, seed: %u\n", mazeW_, mazeH_,
@@ -82,7 +84,7 @@ void App::render() {
     Mat4 view = mat4LookAt(eye, eye + camera_.forward(), camera_.up());
     float aspect = (float)winW_ / (float)winH_;
     Mat4 proj = mat4Perspective(70.0f * 3.14159265f / 180.0f, aspect, 0.05f, 300.0f);
-    renderer_.render(view, proj, eye, th, time_, vapor_, cellSize_ * 1.1f, cellSize_ * 5.0f);
+    renderer_.render(view, proj, eye, th, time_, vapor_, cellSize_ * 1.1f, cellSize_ * 5.0f, textures_);
     if (minimapOn_)
         minimap_.render(maze_, explored_, eye.x, eye.z, camera_.yaw(), cellSize_,
                         winW_, winH_, th);
@@ -127,6 +129,11 @@ void App::onKey(Key k) {
             printControls();
             break;
     }
+}
+
+void App::setPictureChance(float c) {
+    pictureChance_ = c < 0.0f ? 0.0f : (c > 1.0f ? 1.0f : c);
+    newMaze();
 }
 
 bool App::saveScreenshot(const char* path, std::string& err) {

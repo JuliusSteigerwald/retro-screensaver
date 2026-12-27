@@ -12,7 +12,7 @@ public:
         float cellSize = 4.0f;
         float eyeHeight = 1.6f;
         float speed = 3.4f;
-        bool chaotic = true;
+        bool chaotic = false;
     };
     Params params;
 

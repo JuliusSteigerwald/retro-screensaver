@@ -4,6 +4,7 @@
 #include "minimap.hpp"
 #include "postfx.hpp"
 #include "renderer.hpp"
+#include "texture.hpp"
 #include <random>
 #include <string>
 #include <vector>
@@ -27,6 +28,7 @@ public:
     void render();
     void onKey(Key k);
     bool saveScreenshot(const char* path, std::string& err);
+    void setPictureChance(float c); // debug/testing knob, regenerates the maze
 
 private:
     void newMaze();
@@ -37,6 +39,7 @@ private:
     Renderer renderer_;
     Minimap minimap_;
     PostFX postfx_;
+    TextureSet textures_;
     std::mt19937 rng_;
     std::vector<uint8_t> explored_;
 
@@ -45,8 +48,9 @@ private:
     bool vapor_ = false;
     bool crt_ = true;
     bool minimapOn_ = true;
-    bool chaos_ = true;
+    bool chaos_ = false;
     bool paused_ = false;
+    float pictureChance_ = 0.07f;
 
     float time_ = 0.0f;
     int winW_ = 0, winH_ = 0;

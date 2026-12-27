@@ -14,11 +14,13 @@ int main(int argc, char** argv) {
     int seqEvery = 0;
     int themeCycles = 0, algoCycles = 0;
     bool toggleVapor = false, toggleCrt = false, toggleMinimap = false, toggleChaos = false;
+    float picsChance = -1.0f;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shotPath = argv[++i];
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) shotFrames = atoi(argv[++i]);
         else if (strcmp(argv[i], "--seq") == 0 && i + 1 < argc) seqEvery = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--pics") == 0 && i + 1 < argc) picsChance = atof(argv[++i]);
         else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) themeCycles = atoi(argv[++i]);
         else if (strcmp(argv[i], "--algo") == 0 && i + 1 < argc) algoCycles = atoi(argv[++i]);
         else if (strcmp(argv[i], "--vapor") == 0) toggleVapor = true;
@@ -27,7 +29,7 @@ int main(int argc, char** argv) {
         else if (strcmp(argv[i], "--no-chaos") == 0) toggleChaos = true;
         else if (strcmp(argv[i], "--help") == 0) {
             printControls();
-            printf("Options: --shot <file.bmp> --frames N --theme N --algo N --vapor --no-crt --no-minimap --no-chaos\n");
+            printf("Options: --shot <file.bmp> --frames N --seq N --theme N --algo N --pics 0..1 --vapor --no-crt --no-minimap --no-chaos\n");
             return 0;
         }
     }
@@ -77,6 +79,7 @@ int main(int argc, char** argv) {
     if (toggleCrt) app.onKey(App::Key::ToggleCRT);
     if (toggleMinimap) app.onKey(App::Key::ToggleMinimap);
     if (toggleChaos) app.onKey(App::Key::ToggleChaos);
+    if (picsChance >= 0.0f) app.setPictureChance(picsChance);
 
     printControls();
 
