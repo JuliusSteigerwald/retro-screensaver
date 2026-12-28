@@ -1,0 +1,105 @@
+name: build
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libpng-dev libx11-dev libxrandr-dev \
+            libgl1-mesa-dev libgl1-mesa-dri xvfb
+      - name: Build both binaries (Make)
+        run: make -j"$(nproc)"
+      - name: Smoke test SDL app (headless GL via Xvfb + llvmpipe)
+        run: xvfb-run -a ./screensaver --shot /tmp/smoke-sdl.bmp --frames 30
+      - name: Smoke test X11 hack (headless GLX)
+        run: xvfb-run -a ./maze-xscreensaver --shot /tmp/smoke-x11.bmp --frames 30
+      - name: Package tarball (binaries need assets/ next to them)
+        run: |
+          mkdir -p dist/3d-maze
+          cp screensaver maze-xscreensaver dist/3d-maze/
+          cp -r assets dist/3d-maze/
+          cp README.md LICENSE dist/3d-maze/
+          tar -C dist -czf 3d-maze-linux-x86_64.tar.gz 3d-maze
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3d-maze-linux-x86_64
+          path: 3d-maze-linux-x86_64.tar.gz
+      - name: Create GitHub release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" 3d-maze-linux-x86_64.tar.gz \
+          --title "${GITHUB_REF_NAME}" --generate-notes
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2 via vcpkg
+        run: vcpkg install sdl2:x64-windows
+      - name: Configure and build (CMake)
+        shell: bash
+        run: |
+          cmake -B build \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-windows
+          cmake --build build --config Release
+      - name: Package zip
+        shell: bash
+        run: |
+          mkdir -p dist/3d-maze
+          cp build/Release/screensaver.exe dist/3d-maze/ 2>/dev/null || cp build/screensaver.exe dist/3d-maze/
+          cp -r assets dist/3d-maze/
+          cp README.md LICENSE dist/3d-maze/
+          cd dist && 7z a -tzip 3d-maze-windows-x86_64.zip 3d-maze
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3d-maze-windows-x86_64
+          path: dist/3d-maze-windows-x86_64.zip
+      - name: Create GitHub release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/3d-maze-windows-x86_64.zip \
+          --title "${GITHUB_REF_NAME}" --generate-notes
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install sdl2 libpng cmake
+      - name: Configure and build (CMake)
+        run: |
+          cmake -B build
+          cmake --build build -j
+      - name: Smoke test
+        run: ./build/screensaver --shot /tmp/smoke-mac.bmp --frames 30
+      - name: Package app folder
+        run: |
+          mkdir -p dist/3d-maze
+          cp build/screensaver dist/3d-maze/
+          cp -r assets dist/3d-maze/
+          cp README.md LICENSE dist/3d-maze/
+          cd dist && tar czf 3d-maze-macos.tar.gz 3d-maze
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3d-maze-macos
+          path: dist/3d-maze-macos.tar.gz

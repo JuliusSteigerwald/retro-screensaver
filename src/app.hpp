@@ -32,6 +32,12 @@ public:
     void setPictureChance(float c); // debug/testing knob, regenerates the maze
     void setMazeSize(int cells);    // debug/testing knob, regenerates the maze
 
+    // Path configuration, call before init(). Defaults suit the SDL app run
+    // from the project root; the X11 hack resolves them relative to the
+    // executable instead.
+    void setAssetsDir(const std::string& d) { assetsDir_ = d; }
+    void setConfigPath(const std::string& p) { configPath_ = p; }
+
     // CRT power-off: call beginPowerOff() on quit request, keep rendering
     // until powerOffDone() returns true, then exit.
     void beginPowerOff();
@@ -70,6 +76,9 @@ private:
 
     bool poweringOff_ = false;
     float offTime_ = 0.0f;
+
+    std::string assetsDir_ = "assets";
+    std::string configPath_ = "screensaver.cfg";
 
     float time_ = 0.0f;
     int winW_ = 0, winH_ = 0;

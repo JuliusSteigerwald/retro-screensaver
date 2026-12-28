@@ -48,9 +48,21 @@ GLEW/GLAD/GLFW and no cmake are needed.
 ## Build & run
 
 ```sh
-make
-./screensaver        # interactive mode: opens a window and starts flying
+make                    # both binaries (primary Linux dev build)
+./screensaver           # interactive mode: opens a window and starts flying
 ```
+
+CMake is also supported (needed for Windows/macOS and CI):
+
+```sh
+cmake -B build && cmake --build build   # ./build/screensaver (+ hack on Linux)
+```
+
+Prebuilt binaries for Linux/Windows/macOS are produced by GitHub Actions on
+every push (`.github/workflows/build.yml`) and attached to Releases when you
+push a `v*` tag — non-technical users can download a tarball/zip, extract,
+and run; no compiler needed. Binaries resolve `assets/` relative to the
+executable, so keep the folder together.
 
 Run from the project root so the app finds the `assets/` directory.
 
@@ -124,12 +136,14 @@ both faces of a wall, aspect-preserved, at ~7% of wall segments by default.
 
 Options: `--theme N`, `--algo N`, `--size N`, `--pics 0..1` (poster chance),
 `--vapor`, `--no-crt`, `--no-minimap`, `--no-chaos`, `--seq N`, `--show-help`,
-`--paused`, `--off-at N` (trigger power-off at frame N in shot mode).
+`--paused`, `--fullscreen`, `--off-at N` (trigger power-off at frame N in
+shot mode).
 
 ## Code layout
 
 ```
-src/main.cpp     SDL2 window + event pump (the only SDL-dependent file)
+src/main.cpp     SDL2 window + event pump (standalone binary)
+src/xmain.cpp    X11/GLX entry point (XScreenSaver hack binary)
 src/app.hpp/.cpp toolkit-agnostic App class driving everything else
 src/maze.*       grid maze + 4 generation algorithms
 src/camera.*     corridor flight, chaotic mode
@@ -142,17 +156,107 @@ src/math.hpp     minimal vec/mat helpers
 src/gl.hpp       core GL prototypes via GLVND (no loader library)
 ```
 
-## Phase 2: real XScreenSaver module
+## XScreenSaver hack (phase 2)
 
-`App` never touches SDL — only `main.cpp` does. To wrap this as an actual
-XScreenSaver hack later:
+`make` builds two binaries from the same engine:
+
+| Binary | Entry point | Links |
+|--------|-------------|-------|
+| `screensaver` | `src/main.cpp` (SDL2 window + events) | SDL2, GL, libpng |
+| `maze-xscreensaver` | `src/xmain.cpp` (X11/GLX, XScreenSaver hack) | X11, GL, libpng — **no SDL, no xscreensaver libs** |
+
+`App` and everything below it is toolkit-agnostic; only the entry points
+differ. The hack accepts the standard xscreensaver arguments (`-window-id`,
+`-root`, `-display`, `-fps`) and ignores the rest. Assets and
+`screensaver.cfg` are resolved **relative to the executable**, so the working
+directory does not matter.
+
+### Test standalone
 
 ```sh
-sudo pacman -S xscreensaver
+./maze-xscreensaver                          # own X11 window, same keys as the SDL app
+./maze-xscreensaver --all-monitors            # one borderless window per monitor
+./maze-xscreensaver --shot /tmp/x.bmp --frames 300
+./maze-xscreensaver -fps                     # FPS to stderr every 2 s
 ```
 
-Then write a new entry point that uses the XScreenSaver hack API
-(`xscreensaver.h`: create the window, get the X display/window, map X11
-events to `App::Key`) and calls `app.update(dt)` / `app.render()` from the
-hack's draw callback. `App::render()` renders into whatever framebuffer is
-bound, so it works unchanged inside the screensaver window.
+`--all-monitors` enumerates monitors via RandR (falls back to one window
+spanning the whole root) and runs an independent `App` + GL context per
+monitor with correct per-screen aspect — this is how the idle watcher covers
+every screen on Wayland, where clients cannot choose their output. Windows
+are override-redirect (no decorations, cursor hidden) and SIGTERM triggers a
+graceful CRT power-off on all of them.
+
+### Install as a real screensaver hack
+
+```sh
+./tools/install-xscreensaver.sh              # no root: installs to ~/.local/bin,
+                                             # prints registration steps
+```
+
+Then add one line to the `programs:` list in `~/.xscreensaver` (the script
+prints the exact line), select "3D Maze" in `xscreensaver-settings`, and
+preview it there. System-wide alternative (root, includes settings-GUI
+metadata): `sudo install -m755 maze-xscreensaver /usr/lib/xscreensaver/` and
+`sudo install -m644 tools/maze-xscreensaver.xml /usr/share/xscreensaver/config/`.
+
+### GNOME/Wayland idle watcher (no xscreensaver needed)
+
+On GNOME/Wayland the xscreensaver daemon cannot work (no input grabs, no
+locking), so `tools/gnome-idle-screensaver.py` rebuilds the missing layer
+directly on GNOME's idle-monitor D-Bus API:
+
+```sh
+./tools/gnome-idle-screensaver.py                        # saver after 5 min idle
+./tools/gnome-idle-screensaver.py --saver-delay 60 --lock-delay 900
+./tools/gnome-idle-screensaver.py --dry-run              # log actions only
+```
+
+It polls `org.gnome.Mutter.IdleMonitor` (verified on GNOME 51), launches
+`maze-xscreensaver --all-monitors` (one borderless window per screen, via
+XWayland — the SDL app cannot choose its Wayland output) when idle, and
+terminates it on the first mouse/keyboard activity — SIGTERM makes every
+window play its CRT power-off and exit cleanly. Use
+`--app "./screensaver --fullscreen"` to run the native-Wayland SDL app
+instead (single monitor only). Optional `--lock-delay N` adds a lock stage via
+`loginctl lock-session`. It never launches behind an already-locked screen,
+and won't relaunch after a manual ESC until you show activity. Concept
+credit for the staged design: [retrosaver](https://github.com/c-premus/retrosaver)
+(Debian/Ubuntu packaging only; this script is an original stdlib+gdbus
+implementation). Autostart it via `~/.config/autostart/` or a systemd user
+unit. Caveat: it plays the saver on idle but does not replace GNOME's lock
+screen (Super+L still locks separately).
+
+### Portability
+
+- **Linux distros:** works anywhere with X11 + OpenGL. Build deps: g++,
+  libX11 dev, libGL, libpng. Debian/Ubuntu: `libx11-dev libgl1-mesa-dev
+  libpng-dev`; Fedora: `libX11-devel mesa-libGL-devel libpng-devel`; Arch:
+  `libx11 libglvnd libpng` (all already installed on this machine). The hack
+  links no xscreensaver libraries — the daemon just spawns it with a window
+  ID, so there is no xscreensaver version dependency either.
+- **Wayland caveat:** XScreenSaver is an X11 program. On Wayland sessions
+  (this machine: GNOME/Wayland) it runs through XWayland but **cannot lock
+  the screen** — GNOME/KDE handle locking themselves (see xscreensaver(1)).
+  The hack itself runs fine; full idle-activation + locking needs an X11
+  session (GNOME on Xorg, XFCE, MATE, Cinnamon, ...).
+- **Windows:** the SDL app builds via CMake with a runtime GL core-function
+  loader (`src/glload.cpp` — opengl32.dll only exports GL 1.1). Compilation
+  is verified by the Windows CI job; runtime testing happens on a Windows
+  machine. Actual Windows *screensaver* integration (`.scr` with `/s` `/c`
+  `/p` arguments) is future work — a ~150-line Win32 entry point plus
+  packaging.
+- **macOS:** SDL app builds via CMake against the OpenGL framework; verified
+  by the macOS CI job. Real integration would be a `.saver` bundle.
+
+## License
+
+MIT — see `LICENSE`. The assets in `assets/` are generated by
+`tools/generate_assets.py` (same license); the font atlas layout is specified
+in `texture-requirements.md` §2.3.
+
+## Architecture note
+
+`App` never touches SDL or X11 — only the two entry points (`main.cpp`,
+`xmain.cpp`) do. `App::render()` renders into whatever framebuffer is bound,
+which is what lets both frontends drive the same engine unchanged.

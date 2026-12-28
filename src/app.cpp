@@ -52,7 +52,7 @@ static std::string trim(const std::string& s) {
 }
 
 void App::loadConfig() {
-    FILE* f = fopen("screensaver.cfg", "r");
+    FILE* f = fopen(configPath_.c_str(), "r");
     if (!f) return;
     char line[256];
     while (fgets(line, sizeof(line), f)) {
@@ -75,11 +75,11 @@ void App::loadConfig() {
     }
     fclose(f);
     mazeW_ = mazeH_ = kSizes[sizeIdx_];
-    printf("[config] loaded screensaver.cfg\n");
+    printf("[config] loaded %s\n", configPath_.c_str());
 }
 
 void App::saveConfig() const {
-    FILE* f = fopen("screensaver.cfg", "w");
+    FILE* f = fopen(configPath_.c_str(), "w");
     if (!f) return;
     fprintf(f,
             "theme=%d\nalgo=%d\ncrt=%d\nminimap=%d\nchaos=%d\nvapor=%d\n"
@@ -87,7 +87,7 @@ void App::saveConfig() const {
             themeIdx_, (int)algo_, crt_ ? 1 : 0, minimapOn_ ? 1 : 0,
             chaos_ ? 1 : 0, vapor_ ? 1 : 0, randomTheme_ ? 1 : 0, mazeW_);
     fclose(f);
-    printf("[config] saved screensaver.cfg\n");
+    printf("[config] saved %s\n", configPath_.c_str());
 }
 
 bool App::init(std::string& err) {
@@ -103,8 +103,8 @@ bool App::init(std::string& err) {
     if (!renderer_.init(err)) return false;
     if (!minimap_.init(err)) return false;
     if (!postfx_.init(err)) return false;
-    textures_.load("assets"); // tolerates missing files, prints warnings
-    text_.init("assets/font/terminal.png"); // tolerates missing font
+    textures_.load(assetsDir_); // tolerates missing files, prints warnings
+    text_.init(assetsDir_ + "/font/terminal.png"); // tolerates missing font
     camera_.params.cellSize = cellSize_;
     camera_.params.chaotic = chaos_;
     newMaze();

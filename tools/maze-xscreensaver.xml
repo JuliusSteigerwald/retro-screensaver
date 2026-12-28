@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+
+<screensaver name="aras-maze-xscreensaver" _label="3D Maze by Ara">
+
+  <command arg="-root"/>
+
+  <!-- <video href="https://www.youtube.com/[...]"/> -->
+
+  <boolean id="debug" _label="Show FPS in console" arg-set="--fps"/>
+
+</screensaver>

@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     int themeCycles = 0, algoCycles = 0;
     int sizeArg = -1;
     bool toggleVapor = false, toggleCrt = false, toggleMinimap = false, toggleChaos = false;
-    bool showHelp = false, startPaused = false;
+    bool showHelp = false, startPaused = false, startFullscreen = false;
     float picsChance = -1.0f;
 
     for (int i = 1; i < argc; i++) {
@@ -35,10 +35,11 @@ int main(int argc, char** argv) {
         else if (strcmp(argv[i], "--no-chaos") == 0) toggleChaos = true;
         else if (strcmp(argv[i], "--show-help") == 0) showHelp = true;
         else if (strcmp(argv[i], "--paused") == 0) startPaused = true;
+        else if (strcmp(argv[i], "--fullscreen") == 0) startFullscreen = true;
         else if (strcmp(argv[i], "--help") == 0) {
             printControls();
             printf("Options: --shot <file.bmp> --frames N --seq N --off-at N --theme N --algo N "
-                   "--size N --pics 0..1 --vapor --no-crt --no-minimap --no-chaos --show-help --paused\n");
+                   "--size N --pics 0..1 --vapor --no-crt --no-minimap --no-chaos --show-help --paused --fullscreen\n");
             return 0;
         }
     }
@@ -66,6 +67,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     SDL_GL_SetSwapInterval(1);
+    if (startFullscreen) SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
+
+#if defined(_WIN32)
+    // opengl32.dll only exports GL 1.1; load core entry points at runtime.
+    if (!glLoadFunctions((void* (*)(const char*))SDL_GL_GetProcAddress)) {
+        fprintf(stderr, "GL core function loading failed\n");
+        return 1;
+    }
+#endif
 
     printf("OpenGL: %s | GLSL: %s\n", glGetString(GL_VERSION),
            glGetString(GL_SHADING_LANGUAGE_VERSION));
