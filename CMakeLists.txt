@@ -15,6 +15,8 @@ endif()
 
 if(MSVC)
   add_compile_options(/W4)
+  # fopen/strcpy deprecation warnings are noise for this project
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
   add_compile_options(-Wall -Wextra)
 endif()

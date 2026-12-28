@@ -14,6 +14,9 @@
   #ifndef WIN32_LEAN_AND_MEAN
   #define WIN32_LEAN_AND_MEAN
   #endif
+  #ifndef NOMINMAX
+  #define NOMINMAX // windows.h min/max macros break std::min/std::max
+  #endif
   #include <windows.h>
   #include <GL/gl.h> // 1.1 only
   #include <stddef.h>
@@ -70,6 +73,9 @@
 #endif
 #ifndef GL_TEXTURE0
 #define GL_TEXTURE0 0x84C0
+#endif
+#ifndef GL_TEXTURE1
+#define GL_TEXTURE1 0x84C1
 #endif
 #ifndef GL_CLAMP_TO_EDGE
 #define GL_CLAMP_TO_EDGE 0x812F

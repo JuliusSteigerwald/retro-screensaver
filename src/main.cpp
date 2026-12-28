@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) shotFrames = atoi(argv[++i]);
         else if (strcmp(argv[i], "--seq") == 0 && i + 1 < argc) seqEvery = atoi(argv[++i]);
         else if (strcmp(argv[i], "--off-at") == 0 && i + 1 < argc) offAtFrame = atoi(argv[++i]);
-        else if (strcmp(argv[i], "--pics") == 0 && i + 1 < argc) picsChance = atof(argv[++i]);
+        else if (strcmp(argv[i], "--pics") == 0 && i + 1 < argc) picsChance = (float)atof(argv[++i]);
         else if (strcmp(argv[i], "--theme") == 0 && i + 1 < argc) themeCycles = atoi(argv[++i]);
         else if (strcmp(argv[i], "--algo") == 0 && i + 1 < argc) algoCycles = atoi(argv[++i]);
         else if (strcmp(argv[i], "--size") == 0 && i + 1 < argc) sizeArg = atoi(argv[++i]);

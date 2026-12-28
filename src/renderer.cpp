@@ -78,7 +78,7 @@ void main() {
 })";
 
 bool Renderer::init(std::string& err) {
-    prog_ = glMakeProgram(kVertSrc, kFragSrc, err);
+    prog_ = makeProgram(kVertSrc, kFragSrc, err);
     if (!prog_) return false;
     uMvp_ = glGetUniformLocation(prog_, "uMVP");
     uBase_ = glGetUniformLocation(prog_, "uBase");

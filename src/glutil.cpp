@@ -1,7 +1,7 @@
 #include "glutil.hpp"
 #include <vector>
 
-GLuint glCompileShader(GLenum type, const char* src, std::string& err) {
+GLuint compileShader(GLenum type, const char* src, std::string& err) {
     GLuint s = glCreateShader(type);
     glShaderSource(s, 1, &src, nullptr);
     glCompileShader(s);
@@ -20,10 +20,10 @@ GLuint glCompileShader(GLenum type, const char* src, std::string& err) {
     return s;
 }
 
-GLuint glMakeProgram(const char* vsSrc, const char* fsSrc, std::string& err) {
-    GLuint vs = glCompileShader(GL_VERTEX_SHADER, vsSrc, err);
+GLuint makeProgram(const char* vsSrc, const char* fsSrc, std::string& err) {
+    GLuint vs = compileShader(GL_VERTEX_SHADER, vsSrc, err);
     if (!vs) return 0;
-    GLuint fs = glCompileShader(GL_FRAGMENT_SHADER, fsSrc, err);
+    GLuint fs = compileShader(GL_FRAGMENT_SHADER, fsSrc, err);
     if (!fs) {
         glDeleteShader(vs);
         return 0;

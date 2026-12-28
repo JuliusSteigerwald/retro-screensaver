@@ -18,7 +18,7 @@ void main() {
 })";
 
 bool Minimap::init(std::string& err) {
-    prog_ = glMakeProgram(kVertSrc, kFragSrc, err);
+    prog_ = makeProgram(kVertSrc, kFragSrc, err);
     if (!prog_) return false;
     uMvp_ = glGetUniformLocation(prog_, "uMVP");
     uColor_ = glGetUniformLocation(prog_, "uColor");

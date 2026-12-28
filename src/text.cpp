@@ -55,7 +55,7 @@ bool TextRenderer::init(const std::string& fontPath) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
     std::string err;
-    prog_ = glMakeProgram(kVertSrc, kFragSrc, err);
+    prog_ = makeProgram(kVertSrc, kFragSrc, err);
     if (!prog_) {
         printf("[text] shader error: %s\n", err.c_str());
         return false;

@@ -143,7 +143,7 @@ void main() {
 })";
 
 bool PostFX::init(std::string& err) {
-    prog_ = glMakeProgram(kVertSrc, kFragSrc, err);
+    prog_ = makeProgram(kVertSrc, kFragSrc, err);
     if (!prog_) return false;
     uScene_ = glGetUniformLocation(prog_, "uScene");
     uRes_ = glGetUniformLocation(prog_, "uRes");

@@ -52,13 +52,14 @@ inline Mat4 mat4Mul(const Mat4& a, const Mat4& b) {
     return r;
 }
 
-inline Mat4 mat4Perspective(float fovyRad, float aspect, float near, float far) {
+// zNear/zFar, not near/far: those are reserved macros in Windows headers.
+inline Mat4 mat4Perspective(float fovyRad, float aspect, float zNear, float zFar) {
     Mat4 r{};
     float f = 1.0f / std::tan(fovyRad * 0.5f);
     r(0, 0) = f / aspect;
     r(1, 1) = f;
-    r(2, 2) = (far + near) / (near - far);
-    r(2, 3) = (2.0f * far * near) / (near - far);
+    r(2, 2) = (zFar + zNear) / (zNear - zFar);
+    r(2, 3) = (2.0f * zFar * zNear) / (zNear - zFar);
     r(3, 2) = -1.0f;
     return r;
 }
