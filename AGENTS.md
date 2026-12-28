@@ -57,6 +57,27 @@ Verification workflow: build warning-free, run `--shot` (optionally `--seq`
 validated with an ad-hoc flood-fill connectivity test (200 seeds x 4 algos);
 re-run something equivalent after touching `maze.cpp`.
 
+Local CI test (podman, mirrors the linux job of `.github/workflows/build.yml`):
+
+```sh
+podman run --rm -v "$PWD:/src:ro,Z" ubuntu:24.04 bash -c 'set -e;
+  cp -r /src /work; cd /work; export DEBIAN_FRONTEND=noninteractive;
+  apt-get update -qq; apt-get install -y -qq --no-install-recommends
+    g++ make pkg-config libsdl2-dev libpng-dev libx11-dev libxrandr-dev
+    libgl1-mesa-dev libgl1-mesa-dri xvfb xauth;
+  make clean; make -j$(nproc);
+  xvfb-run -a ./screensaver --shot /tmp/smoke-sdl.bmp --frames 30;
+  xvfb-run -a ./maze-xscreensaver --shot /tmp/smoke-x11.bmp --frames 30;
+  echo CI-LINUX-JOB-OK'
+```
+
+**Always `make clean` after copying the tree into a container** — copied host
+binaries/.o files get fresh timestamps, make considers them up to date, and
+the host-glibc binary then fails in the container (`GLIBC_x.yy not found`).
+Mount the repo read-only (`/src:ro,Z`) and build in the copy so artifacts
+never pollute the working tree. Windows/macOS jobs cannot run in a Linux
+container.
+
 ## Layout
 
 ```
@@ -88,7 +109,8 @@ src/
                           Windows: core-function pointer declarations
   glload.cpp              Windows-only runtime GL core loader (called from
                           main.cpp after context creation; empty TU elsewhere)
-  glutil.hpp/.cpp         shader compile/link with error logs
+  glutil.hpp/.cpp         shader compile/link helpers (compileShader/makeProgram;
+                          names deliberately avoid GL entry-point names)
 assets/
   textures/{wall,floor,ceiling}.png   tiling grayscale modulation maps
   pictures/*.png                      posters; packed into atlas at startup (alphabetical)
@@ -103,7 +125,15 @@ tools/
                              via org.gnome.ScreenSaver.GetActive)
 screensaver.cfg           runtime settings, rewritten on every exit
 texture-requirements.md   spec for external LLMs generating assets
-README.md                 user-facing docs
+README.md                 SHORT user-facing docs: hero shot, quick start,
+                          controls, screenshot gallery, feature bullets, links
+                          into docs/ — no walls of text
+docs/
+  BUILDING.md             deps per distro, make/cmake, ALL CLI flags/test hooks
+  DESKTOP-INTEGRATION.md  xscreensaver hack, Wayland watcher, portability matrix
+  CONFIGURATION.md        screensaver.cfg keys, custom textures/posters
+  screenshots/*.png       README imagery (hero, posters, vaporwave, help,
+                          minimap, boot-sequence filmstrip)
 ```
 
 ## Conventions
@@ -138,6 +168,13 @@ README.md                 user-facing docs
   `gl.hpp` (Windows pointer declaration) and `glload.cpp` (definition +
   loadOne entry), or Windows builds break. Linux/macOS need no change.
   macOS uses `<OpenGL/gl3.h>` (core profile) — plain gl.h lacks VAO functions.
+- **Windows header hazards (learned from CI):** `gl.hpp` defines NOMINMAX
+  before windows.h (min/max macros break std::min/std::max); never use
+  `near`/`far` as identifiers (reserved macros — use zNear/zFar); helper
+  functions must not share names with GL entry points (glutil's helpers are
+  `compileShader`/`makeProgram`, not glCompileShader/glMakeProgram — a
+  function/variable name clash is a hard error on Windows but a silent
+  overload on Linux); new GL_* constants need #ifndef guards in gl.hpp.
 - **Wayland multi-monitor:** clients cannot choose their output, so
   fullscreen-per-monitor goes through `xmain.cpp --all-monitors`
   (override-redirect windows positioned from RandR geometry), not the SDL
@@ -163,3 +200,10 @@ README.md                 user-facing docs
 - **Asset format changes:** keep `tools/generate_assets.py` and
   `texture-requirements.md` in sync with the loader in `texture.cpp` /
   `text.cpp`.
+- **Docs policy:** README stays short (screenshots + quick start + links);
+  detailed build/test/integration/config content lives in `docs/`. Keep the
+  two in sync when commands or flags change. README imagery lives in
+  `docs/screenshots/`; regenerate with `--shot`/`--seq` + ffmpeg (BMP→PNG,
+  montages via `-pattern_type glob ... tile=`). **Write `screensaver.cfg`
+  before each screenshot run** — runtime flags persist on exit and pollute
+  the next run's theme/toggles.
