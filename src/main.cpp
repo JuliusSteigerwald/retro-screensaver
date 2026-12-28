@@ -1,6 +1,10 @@
 // SDL2 entry point: window, GL context, event pump.
 // All application logic lives in App (src/app.hpp), which is toolkit-agnostic
 // so a future XScreenSaver hack can drive it the same way.
+// SDL_MAIN_HANDLED keeps our plain main() on Windows too: without it SDL.h
+// #defines main -> SDL_main there (not on Linux), and the MSVC console-
+// subsystem link then fails with "unresolved external symbol main".
+#define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +14,7 @@
 #include "app.hpp"
 
 int main(int argc, char** argv) {
+    SDL_SetMainReady(); // required when SDL_MAIN_HANDLED is defined
     const char* shotPath = nullptr;
     int shotFrames = 150;
     int seqEvery = 0;

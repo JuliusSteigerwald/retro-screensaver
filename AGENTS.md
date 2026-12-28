@@ -175,6 +175,11 @@ docs/
   `compileShader`/`makeProgram`, not glCompileShader/glMakeProgram — a
   function/variable name clash is a hard error on Windows but a silent
   overload on Linux); new GL_* constants need #ifndef guards in gl.hpp.
+- **SDL main rule (learned from CI):** `main.cpp` defines SDL_MAIN_HANDLED
+  before including SDL.h and calls SDL_SetMainReady() first — without it
+  SDL.h renames main→SDL_main on Windows only (not Linux), and the MSVC
+  console-subsystem link fails with "unresolved external symbol main".
+  Keep plain main(); do not add an SDL2main dependency casually.
 - **Wayland multi-monitor:** clients cannot choose their output, so
   fullscreen-per-monitor goes through `xmain.cpp --all-monitors`
   (override-redirect windows positioned from RandR geometry), not the SDL
