@@ -34,6 +34,7 @@ cmake -B build && cmake --build build   # alternative cross-platform build
 ./screensaver                # standalone SDL app (interactive)
 ./maze-xscreensaver          # standalone X11 window (interactive, same keys)
 ./maze-xscreensaver --all-monitors   # one borderless window per RandR monitor
+./maze-xscreensaver --off-at N       # test hook: power-off at frame N, then exit
 ./maze-xscreensaver -fps     # FPS to stderr every 2 s
 
 # Headless verification (both binaries support these):
@@ -69,7 +70,11 @@ src/
   xmain.cpp               X11/GLX entry: xscreensaver hack (-window-id/-root/-fps),
                           standalone window, and --all-monitors mode (one
                           override-redirect window + App + GL context per RandR
-                          monitor; SIGTERM -> graceful power-off on all)
+                          monitor; SIGTERM/ESC -> graceful power-off on all).
+                          Quit loop must exit when any view is powering off and
+                          all are done — NOT gated on the signal flag alone
+                          (regression: black window hang). --off-at N regression
+                          hook exercises this path.
   app.hpp/.cpp            App class: ALL state + logic, toolkit-agnostic
   maze.hpp/.cpp           grid maze, 4 generators (backtracker/Prim/Kruskal/binary tree)
   camera.hpp/.cpp         corridor waypoint flight + chaotic mode
@@ -132,6 +137,7 @@ README.md                 user-facing docs
 - **GL portability rule:** any NEW post-1.1 GL call must be added to BOTH
   `gl.hpp` (Windows pointer declaration) and `glload.cpp` (definition +
   loadOne entry), or Windows builds break. Linux/macOS need no change.
+  macOS uses `<OpenGL/gl3.h>` (core profile) — plain gl.h lacks VAO functions.
 - **Wayland multi-monitor:** clients cannot choose their output, so
   fullscreen-per-monitor goes through `xmain.cpp --all-monitors`
   (override-redirect windows positioned from RandR geometry), not the SDL

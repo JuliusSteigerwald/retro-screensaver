@@ -49,8 +49,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install SDL2 via vcpkg
-        run: vcpkg install sdl2:x64-windows
+      - name: Install SDL2 and libpng via vcpkg
+        run: vcpkg install sdl2:x64-windows libpng:x64-windows zlib:x64-windows
       - name: Configure and build (CMake)
         shell: bash
         run: |

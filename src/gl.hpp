@@ -22,11 +22,14 @@
   typedef ptrdiff_t GLintptr;
   typedef char GLchar;
 #else
-  #define GL_GLEXT_PROTOTYPES // must be defined before the includes
   #if defined(__APPLE__)
-    #include <OpenGL/gl.h>
-    #include <OpenGL/glext.h>
+    // Apple's <OpenGL/gl.h> only declares the legacy API plus APPLE-suffixed
+    // VAO functions; the core profile (VAOs, FBOs, shaders) lives in gl3.h.
+    #define GL_SILENCE_DEPRECATION
+    #include <OpenGL/gl3.h>
+    #include <OpenGL/gl3ext.h>
   #else
+    #define GL_GLEXT_PROTOTYPES // must be defined before the includes
     #include <GL/gl.h>
     #include <GL/glext.h>
   #endif

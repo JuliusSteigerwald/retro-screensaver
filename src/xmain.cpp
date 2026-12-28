@@ -108,6 +108,7 @@ int main(int argc, char** argv) {
     bool allMonitors = false;
     const char* shotPath = nullptr;
     int shotFrames = 150;
+    int offAtFrame = -1; // test hook: request power-off at this frame
     bool showFps = false;
 
     for (int i = 1; i < argc; i++) {
@@ -119,6 +120,7 @@ int main(int argc, char** argv) {
         else if (strcmp(argv[i], "-fps") == 0 || strcmp(argv[i], "--fps") == 0) showFps = true;
         else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shotPath = argv[++i];
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) shotFrames = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--off-at") == 0 && i + 1 < argc) offAtFrame = atoi(argv[++i]);
         // all other xscreensaver arguments (-nice, -np, -duration, ...) are ignored
     }
 
@@ -151,7 +153,7 @@ int main(int argc, char** argv) {
             XSetWindowAttributes swa{};
             swa.colormap = cmap;
             swa.override_redirect = True;
-            swa.event_mask = StructureNotifyMask;
+            swa.event_mask = StructureNotifyMask | KeyPressMask;
             v.win = XCreateWindow(dpy, RootWindow(dpy, scr), r.x, r.y, r.width, r.height, 0,
                                   vi->depth, InputOutput, vi->visual,
                                   CWColormap | CWOverrideRedirect | CWEventMask, &swa);
@@ -167,6 +169,11 @@ int main(int argc, char** argv) {
             views.push_back(v);
         }
         XFree(vi);
+
+        // Override-redirect windows get no automatic focus; grab it so ESC
+        // can quit the saver without a window manager.
+        if (!views.empty())
+            XSetInputFocus(dpy, views[0].win, RevertToParent, CurrentTime);
 
         std::string dir = exeDir();
         for (MonitorView& v : views) {
@@ -322,6 +329,7 @@ int main(int argc, char** argv) {
 
     bool running = true;
     bool wantShot = false;
+    int frameCount = 0;
     int fpsFrames = 0;
     timespec fpsLast{};
     clock_gettime(CLOCK_MONOTONIC, &fpsLast);
@@ -352,27 +360,31 @@ int main(int argc, char** argv) {
                 case DestroyNotify:
                     running = false; // embedded window was destroyed
                     break;
-                case KeyPress:
-                    if (standalone && !views[0].app->powerOffActive()) {
-                        KeySym ks = XLookupKeysym(&e.xkey, 0);
-                        App* app = views[0].app;
-                        switch (ks) {
-                            case XK_Escape: app->beginPowerOff(); break;
-                            case XK_n: app->onKey(App::Key::NewMaze); break;
-                            case XK_a: app->onKey(App::Key::CycleAlgo); break;
-                            case XK_g: app->onKey(App::Key::CycleSize); break;
-                            case XK_t: app->onKey(App::Key::CycleTheme); break;
-                            case XK_v: app->onKey(App::Key::ToggleVapor); break;
-                            case XK_c: app->onKey(App::Key::ToggleCRT); break;
-                            case XK_m: app->onKey(App::Key::ToggleMinimap); break;
-                            case XK_x: app->onKey(App::Key::ToggleChaos); break;
-                            case XK_space: app->onKey(App::Key::TogglePause); break;
-                            case XK_h: app->onKey(App::Key::Help); break;
-                            case XK_F12: wantShot = true; break;
-                            default: break;
-                        }
+                case KeyPress: {
+                    if (!standalone && !allMonitors) break;
+                    KeySym ks = XLookupKeysym(&e.xkey, 0);
+                    if (ks == XK_Escape) {
+                        for (MonitorView& v : views) v.app->beginPowerOff();
+                        break;
+                    }
+                    if (!standalone || views[0].app->powerOffActive()) break;
+                    App* app = views[0].app;
+                    switch (ks) {
+                        case XK_n: app->onKey(App::Key::NewMaze); break;
+                        case XK_a: app->onKey(App::Key::CycleAlgo); break;
+                        case XK_g: app->onKey(App::Key::CycleSize); break;
+                        case XK_t: app->onKey(App::Key::CycleTheme); break;
+                        case XK_v: app->onKey(App::Key::ToggleVapor); break;
+                        case XK_c: app->onKey(App::Key::ToggleCRT); break;
+                        case XK_m: app->onKey(App::Key::ToggleMinimap); break;
+                        case XK_x: app->onKey(App::Key::ToggleChaos); break;
+                        case XK_space: app->onKey(App::Key::TogglePause); break;
+                        case XK_h: app->onKey(App::Key::Help); break;
+                        case XK_F12: wantShot = true; break;
+                        default: break;
                     }
                     break;
+                }
                 default:
                     break;
             }
@@ -381,11 +393,22 @@ int main(int argc, char** argv) {
 
         if (g_terminate) {
             for (MonitorView& v : views) v.app->beginPowerOff();
-            bool allDone = true;
-            for (MonitorView& v : views)
-                if (!v.app->powerOffDone()) allDone = false;
-            if (allDone) break;
         }
+        if (offAtFrame >= 0 && frameCount == offAtFrame) {
+            for (MonitorView& v : views) v.app->beginPowerOff();
+        }
+        frameCount++;
+        // Exit once a power-off has been requested (ESC, window close, or
+        // signal) and every view has finished collapsing. Previously this
+        // check was gated on g_terminate only, so ESC / window close left a
+        // black window running forever.
+        bool anyPoweringOff = false;
+        bool allDone = true;
+        for (MonitorView& v : views) {
+            if (v.app->powerOffActive()) anyPoweringOff = true;
+            if (!v.app->powerOffDone()) allDone = false;
+        }
+        if (anyPoweringOff && allDone) break;
 
         timespec now{};
         clock_gettime(CLOCK_MONOTONIC, &now);
